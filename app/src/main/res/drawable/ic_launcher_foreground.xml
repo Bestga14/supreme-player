@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Angular stylized play glyph in Cyberpunk Yellow -->
+    <path
+        android:fillColor="#FCEE0A"
+        android:pathData="M42,33 L74,54 L42,75 L42,61 L54,54 L42,47 Z" />
+    <!-- Neon Cyan data notch -->
+    <path
+        android:fillColor="#00F0FF"
+        android:pathData="M34,40 L39,40 L39,68 L34,68 Z" />
+</vector>
