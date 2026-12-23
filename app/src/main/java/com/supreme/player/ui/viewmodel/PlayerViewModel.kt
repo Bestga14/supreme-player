@@ -39,6 +39,7 @@ data class PlayerUiState(
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val currentQueueIndex: Int = 0,
     val queueSize: Int = 0,
+    val currentTrackId: Long? = null,
     val isConnected: Boolean = false,
     val playbackError: String? = null
 )
@@ -53,6 +54,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _uiState = MutableStateFlow(PlayerUiState())
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
+
+    // Real playback queue ordered according to ExoPlayer's Timeline (respecting Shuffle).
+    private val _queue = MutableStateFlow<List<Track>>(emptyList())
+    val queue: StateFlow<List<Track>> = _queue.asStateFlow()
+
+    // Maps each index in `_queue` to its exact MediaController window index.
+    private var queueWindowIndices: List<Int> = emptyList()
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
@@ -292,6 +300,57 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(playbackError = null) }
     }
 
+    /**
+     * Inserts [track] right after the currently playing item without interrupting playback.
+     * If nothing is loaded yet, starts playing [track].
+     */
+    fun addToQueueNext(track: Track) {
+        val controller = mediaController ?: return
+        if (controller.mediaItemCount == 0) {
+            playTrack(track, listOf(track))
+            return
+        }
+
+        val currentIndex = controller.currentMediaItemIndex
+        val insertIndex = if (currentIndex != C.INDEX_UNSET && currentIndex >= 0) {
+            (currentIndex + 1).coerceAtMost(controller.mediaItemCount)
+        } else {
+            controller.mediaItemCount
+        }
+        controller.addMediaItem(insertIndex, track.toMediaItem())
+        syncWithController(controller)
+    }
+
+    /**
+     * Removes the track at [index] (position within [queue]) from the Media3 playback queue.
+     * Ignores attempts to remove the currently playing item at index 0.
+     */
+    fun removeFromQueue(index: Int) {
+        val controller = mediaController ?: return
+        val windowIndex = queueWindowIndices.getOrNull(index) ?: return
+        if (windowIndex == controller.currentMediaItemIndex) return
+        if (windowIndex in 0 until controller.mediaItemCount) {
+            controller.removeMediaItem(windowIndex)
+            syncWithController(controller)
+        }
+    }
+
+    /**
+     * Jumps playback to the track at [index] (position within [queue]).
+     */
+    fun playQueueItem(index: Int) {
+        val controller = mediaController ?: return
+        val windowIndex = queueWindowIndices.getOrNull(index) ?: return
+        if (windowIndex !in 0 until controller.mediaItemCount) return
+        if (windowIndex == controller.currentMediaItemIndex) {
+            togglePlayPause()
+        } else {
+            controller.seekToDefaultPosition(windowIndex)
+            controller.prepare()
+            controller.play()
+        }
+    }
+
     private fun hasSameQueue(controller: MediaController, queue: List<Track>): Boolean {
         if (controller.mediaItemCount != queue.size) return false
         for (index in queue.indices) {
@@ -315,9 +374,68 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             if (duration > 0L) it.coerceAtMost(duration) else it
         }
 
+        // Build ordered queue strictly from MediaController's full Timeline (respecting Shuffle).
+        val orderedTracks = mutableListOf<Track>()
+        val orderedWindowIndices = mutableListOf<Int>()
+        val timeline = controller.currentTimeline
+        val itemCount = controller.mediaItemCount
+        if (!timeline.isEmpty && itemCount > 0) {
+            val shuffleEnabled = controller.shuffleModeEnabled
+            val rawStartIndex = controller.currentMediaItemIndex
+            val startIndex = if (rawStartIndex in 0 until itemCount) rawStartIndex else 0
+            val visited = mutableSetOf<Int>()
+            val libraryById = _uiState.value.tracks.associateBy { it.id }
+
+            fun addWindow(index: Int) {
+                val item = controller.getMediaItemAt(index)
+                val trackId = item.mediaId.toLongOrNull()
+                val track = trackId?.let { libraryById[it] } ?: item.toFallbackTrack()
+                orderedTracks.add(track)
+                orderedWindowIndices.add(index)
+            }
+
+            // Index 0 of `queue` is always the currently active track.
+            visited.add(startIndex)
+            addWindow(startIndex)
+
+            // Walk the full cycle using REPEAT_MODE_ALL so all remaining tracks appear
+            // even when Shuffle places the current track near the end of the random order.
+            var cursor = timeline.getNextWindowIndex(
+                startIndex,
+                Player.REPEAT_MODE_ALL,
+                shuffleEnabled
+            )
+            while (
+                cursor != C.INDEX_UNSET &&
+                cursor != startIndex &&
+                cursor in 0 until itemCount &&
+                visited.add(cursor)
+            ) {
+                addWindow(cursor)
+                cursor = timeline.getNextWindowIndex(
+                    cursor,
+                    Player.REPEAT_MODE_ALL,
+                    shuffleEnabled
+                )
+            }
+
+            // Fallback safeguard if MediaController's timeline snapshot reports C.INDEX_UNSET early.
+            if (orderedTracks.size < itemCount) {
+                for (offset in 1 until itemCount) {
+                    val idx = (startIndex + offset) % itemCount
+                    if (visited.add(idx)) {
+                        addWindow(idx)
+                    }
+                }
+            }
+        }
+        queueWindowIndices = orderedWindowIndices
+        _queue.value = orderedTracks
+
         _uiState.update {
             it.copy(
                 currentTrack = resolvedTrack,
+                currentTrackId = resolvedTrack?.id,
                 isPlaying = controller.isPlaying,
                 positionMs = position,
                 durationMs = duration,
@@ -326,7 +444,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 shuffleEnabled = controller.shuffleModeEnabled,
                 repeatMode = controller.repeatMode,
                 currentQueueIndex = controller.currentMediaItemIndex.coerceAtLeast(0),
-                queueSize = controller.mediaItemCount
+                queueSize = itemCount
             )
         }
     }

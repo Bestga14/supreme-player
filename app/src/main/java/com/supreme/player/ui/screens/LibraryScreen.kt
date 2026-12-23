@@ -46,10 +46,15 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,6 +65,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -88,8 +94,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.supreme.player.data.model.Track
 import com.supreme.player.data.model.formatAsDuration
 import com.supreme.player.ui.components.CyberArtwork
+import com.supreme.player.ui.components.CyberMoreVertGlyph
 import com.supreme.player.ui.components.CyberPlayingEqualizer
 import com.supreme.player.ui.components.MiniPlayer
+import kotlinx.coroutines.launch
 import com.supreme.player.ui.theme.CyberBackground
 import com.supreme.player.ui.theme.CyberBorder
 import com.supreme.player.ui.theme.CyberDivider
@@ -154,6 +162,8 @@ fun LibraryScreen(
     var permissionRequestedOnce by rememberSaveable { mutableStateOf(false) }
     var isPermanentlyDenied by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -232,6 +242,17 @@ fun LibraryScreen(
             val queue = if (searchQuery.isBlank()) uiState.tracks else filteredTracks
             viewModel.playTrack(track = track, queue = queue)
         },
+        onAddToQueueNext = { track ->
+            viewModel.addToQueueNext(track)
+            coroutineScope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(
+                    message = "EN COLA // ${track.title}",
+                    duration = SnackbarDuration.Short
+                )
+            }
+        },
+        snackbarHostState = snackbarHostState,
         onTogglePlayPause = viewModel::togglePlayPause,
         onOpenNowPlaying = onOpenNowPlaying,
         onDismissError = viewModel::clearError,
@@ -268,6 +289,8 @@ private fun LibraryContent(
     playbackError: String?,
     onSearchQueryChange: (String) -> Unit,
     onTrackClick: (Track) -> Unit,
+    onAddToQueueNext: (Track) -> Unit,
+    snackbarHostState: SnackbarHostState,
     onTogglePlayPause: () -> Unit,
     onOpenNowPlaying: () -> Unit,
     onDismissError: () -> Unit,
@@ -412,6 +435,7 @@ private fun LibraryContent(
                                     isCurrent = isCurrent,
                                     isPlaying = isCurrent && isPlaying,
                                     onClick = { onTrackClick(track) },
+                                    onAddToQueueNext = { onAddToQueueNext(track) },
                                     loadArtwork = loadArtwork
                                 )
                                 HorizontalDivider(
@@ -422,6 +446,48 @@ private fun LibraryContent(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // Cyberpunk Snackbar feedback above MiniPlayer
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    bottom = if (hasPermission && currentTrack != null) 92.dp else 16.dp
+                )
+        ) { snackbarData ->
+            Surface(
+                shape = CutCornerShape(8.dp),
+                color = CyberSurface,
+                border = BorderStroke(1.dp, CyberYellow),
+                shadowElevation = 8.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 3.dp, height = 16.dp)
+                            .background(NeonCyan)
+                    )
+                    Text(
+                        text = snackbarData.visuals.message,
+                        style = SupremeTheme.technical.bitrate,
+                        color = CyberYellow,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }
@@ -674,11 +740,13 @@ private fun TrackRow(
     isCurrent: Boolean,
     isPlaying: Boolean,
     onClick: () -> Unit,
+    onAddToQueueNext: () -> Unit,
     loadArtwork: suspend (Track) -> Bitmap?
 ) {
     val artwork by produceState<Bitmap?>(initialValue = null, key1 = track.id) {
         value = loadArtwork(track)
     }
+    var menuExpanded by remember { mutableStateOf(false) }
 
     val rowBackground = if (isCurrent) CyberSurface else Color.Transparent
 
@@ -759,6 +827,43 @@ private fun TrackRow(
                 style = SupremeTheme.technical.duration,
                 color = if (isCurrent) NeonCyan else CyberTextSecondary
             )
+
+            Box {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CutCornerShape(6.dp))
+                        .clickable { menuExpanded = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    CyberMoreVertGlyph(
+                        tint = if (menuExpanded) CyberYellow else CyberTextSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    containerColor = CyberSurface,
+                    shape = CutCornerShape(8.dp),
+                    border = BorderStroke(1.dp, CyberBorder)
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "+  AGREGAR A LA COLA",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = CyberYellow
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onAddToQueueNext()
+                        }
+                    )
+                }
+            }
         }
     }
 }
@@ -1129,6 +1234,8 @@ private fun LibraryPopulatedPreview() {
             playbackError = null,
             onSearchQueryChange = {},
             onTrackClick = {},
+            onAddToQueueNext = {},
+            snackbarHostState = remember { SnackbarHostState() },
             onTogglePlayPause = {},
             onOpenNowPlaying = {},
             onDismissError = {},
@@ -1158,6 +1265,8 @@ private fun LibraryEmptyPreview() {
             playbackError = null,
             onSearchQueryChange = {},
             onTrackClick = {},
+            onAddToQueueNext = {},
+            snackbarHostState = remember { SnackbarHostState() },
             onTogglePlayPause = {},
             onOpenNowPlaying = {},
             onDismissError = {},
@@ -1187,6 +1296,8 @@ private fun LibraryPermissionPreview() {
             playbackError = null,
             onSearchQueryChange = {},
             onTrackClick = {},
+            onAddToQueueNext = {},
+            snackbarHostState = remember { SnackbarHostState() },
             onTogglePlayPause = {},
             onOpenNowPlaying = {},
             onDismissError = {},

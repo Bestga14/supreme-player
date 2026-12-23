@@ -390,3 +390,81 @@ fun CyberPlayingEqualizer(
         }
     }
 }
+
+@Composable
+fun CyberQueueGlyph(
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val barH = 2.dp.toPx()
+        // Three stacked queue bars
+        drawRect(
+            color = tint,
+            topLeft = Offset(0f, size.height * 0.16f),
+            size = Size(size.width * 0.92f, barH)
+        )
+        drawRect(
+            color = tint,
+            topLeft = Offset(0f, size.height * 0.46f),
+            size = Size(size.width * 0.68f, barH)
+        )
+        drawRect(
+            color = tint,
+            topLeft = Offset(0f, size.height * 0.76f),
+            size = Size(size.width * 0.56f, barH)
+        )
+        // Small play chevron on bottom-right
+        val playPath = Path().apply {
+            moveTo(size.width * 0.72f, size.height * 0.62f)
+            lineTo(size.width * 0.98f, size.height * 0.79f)
+            lineTo(size.width * 0.72f, size.height * 0.96f)
+            close()
+        }
+        drawPath(playPath, color = tint)
+    }
+}
+
+@Composable
+fun CyberMoreVertGlyph(
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val dotSize = 3.dp.toPx()
+        val x = (size.width - dotSize) / 2f
+        val positions = listOf(0.16f, 0.44f, 0.72f)
+        positions.forEach { yFrac ->
+            drawRect(
+                color = tint,
+                topLeft = Offset(x, size.height * yFrac),
+                size = Size(dotSize, dotSize)
+            )
+        }
+    }
+}
+
+@Composable
+fun CyberCloseGlyph(
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val stroke = 1.9.dp.toPx()
+        val inset = size.minDimension * 0.12f
+        drawLine(
+            color = tint,
+            start = Offset(inset, inset),
+            end = Offset(size.width - inset, size.height - inset),
+            strokeWidth = stroke,
+            cap = StrokeCap.Square
+        )
+        drawLine(
+            color = tint,
+            start = Offset(size.width - inset, inset),
+            end = Offset(inset, size.height - inset),
+            strokeWidth = stroke,
+            cap = StrokeCap.Square
+        )
+    }
+}

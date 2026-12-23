@@ -29,7 +29,7 @@ class MusicService : MediaSessionService() {
         val notificationProvider = DefaultMediaNotificationProvider.Builder(this)
             .build()
             .apply {
-                setSmallIcon(R.drawable.ic_stat_supreme)
+                setSmallIcon(R.drawable.ic_stat_samurai)
             }
         setMediaNotificationProvider(notificationProvider)
 

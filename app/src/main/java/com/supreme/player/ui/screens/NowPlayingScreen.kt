@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,10 +58,12 @@ import com.supreme.player.ui.components.CyberChevronDownGlyph
 import com.supreme.player.ui.components.CyberIconButton
 import com.supreme.player.ui.components.CyberPlayPauseGlyph
 import com.supreme.player.ui.components.CyberPlayingEqualizer
+import com.supreme.player.ui.components.CyberQueueGlyph
 import com.supreme.player.ui.components.CyberRepeatGlyph
 import com.supreme.player.ui.components.CyberSeekBar
 import com.supreme.player.ui.components.CyberShuffleGlyph
 import com.supreme.player.ui.components.CyberSkipGlyph
+import com.supreme.player.ui.components.QueueBottomSheet
 import com.supreme.player.ui.theme.CyberBackground
 import com.supreme.player.ui.theme.CyberBorder
 import com.supreme.player.ui.theme.CyberDivider
@@ -93,6 +96,7 @@ fun NowPlayingScreen(
     repeatMode: Int,
     currentQueueIndex: Int,
     queueSize: Int,
+    queue: List<Track>,
     onDismiss: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSeekNext: () -> Unit,
@@ -100,9 +104,12 @@ fun NowPlayingScreen(
     onSeekTo: (Long) -> Unit,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
+    onPlayQueueItem: (Int) -> Unit,
+    onRemoveFromQueue: (Int) -> Unit,
     loadArtwork: suspend (Track, Int) -> Bitmap?,
     modifier: Modifier = Modifier
 ) {
+    var showQueueSheet by remember { mutableStateOf(false) }
     val artwork by produceState<Bitmap?>(initialValue = null, key1 = track.id) {
         value = loadArtwork(track, HERO_ART_SIZE_PX)
     }
@@ -239,19 +246,14 @@ fun NowPlayingScreen(
                     onCycleRepeat = onCycleRepeat
                 )
 
-                // Footer micro telemetry strip
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Footer micro telemetry strip + Queue button
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     HorizontalDivider(color = CyberDivider, thickness = 1.dp)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "MEDIA3 // LOCAL OFFLINE",
-                            style = SupremeTheme.technical.bitrate,
-                            color = CyberTextSecondary
-                        )
                         val modeLabel = buildString {
                             append(if (shuffleEnabled) "SHF:ON" else "SHF:OFF")
                             append(" • ")
@@ -272,9 +274,48 @@ fun NowPlayingScreen(
                                 CyberTextSecondary
                             }
                         )
+
+                        val upcomingCount = (queue.size - 1).coerceAtLeast(0)
+                        Surface(
+                            shape = CutCornerShape(6.dp),
+                            color = CyberSurface,
+                            border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.7f)),
+                            modifier = Modifier.clickable { showQueueSheet = true }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                CyberQueueGlyph(
+                                    tint = NeonCyan,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = String.format(Locale.US, "COLA [%02d]", upcomingCount),
+                                    style = SupremeTheme.technical.bitrate,
+                                    color = CyberTextPrimary
+                                )
+                            }
+                        }
                     }
                 }
             }
+        }
+
+        if (showQueueSheet) {
+            QueueBottomSheet(
+                queue = queue,
+                currentTrack = track,
+                isPlaying = isPlaying,
+                shuffleEnabled = shuffleEnabled,
+                onDismiss = { showQueueSheet = false },
+                onPlayQueueItem = { index ->
+                    onPlayQueueItem(index)
+                },
+                onRemoveFromQueue = onRemoveFromQueue,
+                loadArtwork = loadArtwork
+            )
         }
     }
 }
@@ -620,6 +661,7 @@ private fun NowPlayingPreview() {
             repeatMode = Player.REPEAT_MODE_ALL,
             currentQueueIndex = 2,
             queueSize = 6,
+            queue = emptyList(),
             onDismiss = {},
             onTogglePlayPause = {},
             onSeekNext = {},
@@ -627,6 +669,8 @@ private fun NowPlayingPreview() {
             onSeekTo = {},
             onToggleShuffle = {},
             onCycleRepeat = {},
+            onPlayQueueItem = {},
+            onRemoveFromQueue = {},
             loadArtwork = { _, _ -> null }
         )
     }

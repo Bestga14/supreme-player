@@ -38,6 +38,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val playerViewModel: PlayerViewModel = viewModel()
             val uiState by playerViewModel.uiState.collectAsState()
+            val queue by playerViewModel.queue.collectAsState()
             var showNowPlaying by rememberSaveable { mutableStateOf(false) }
 
             val activeTrack = uiState.currentTrack
@@ -81,6 +82,7 @@ class MainActivity : ComponentActivity() {
                                 repeatMode = uiState.repeatMode,
                                 currentQueueIndex = uiState.currentQueueIndex,
                                 queueSize = uiState.queueSize,
+                                queue = queue,
                                 onDismiss = { showNowPlaying = false },
                                 onTogglePlayPause = playerViewModel::togglePlayPause,
                                 onSeekNext = playerViewModel::seekToNext,
@@ -88,6 +90,8 @@ class MainActivity : ComponentActivity() {
                                 onSeekTo = playerViewModel::seekTo,
                                 onToggleShuffle = playerViewModel::toggleShuffle,
                                 onCycleRepeat = playerViewModel::cycleRepeatMode,
+                                onPlayQueueItem = playerViewModel::playQueueItem,
+                                onRemoveFromQueue = playerViewModel::removeFromQueue,
                                 loadArtwork = playerViewModel::loadAlbumArt
                             )
                         }
