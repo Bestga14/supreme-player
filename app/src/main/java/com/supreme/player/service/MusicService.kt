@@ -13,6 +13,8 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.supreme.player.MainActivity
 import com.supreme.player.R
+import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
+import kotlin.random.Random
 
 /**
  * Foreground [MediaSessionService] hosting [ExoPlayer] for offline background playback,
@@ -46,6 +48,15 @@ class MusicService : MediaSessionService() {
             .apply {
                 repeatMode = Player.REPEAT_MODE_OFF
                 pauseAtEndOfMediaItems = false
+                addListener(object : Player.Listener {
+                    override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                        if (shuffleModeEnabled && mediaItemCount > 0) {
+                            setShuffleOrder(
+                                DefaultShuffleOrder(mediaItemCount, Random.nextLong())
+                            )
+                        }
+                    }
+                })
             }
 
         val sessionActivityIntent = PendingIntent.getActivity(
